@@ -1,6 +1,6 @@
 # Healthcare Appointment & Records Microservices Platform
 
-Two independent FastAPI services — **Patient Records** and **Appointments** — that talk to
+Two independent FastAPI services - **Patient Records** and **Appointments** - that talk to
 each other over REST for synchronous validation, and over Redis pub/sub for asynchronous
 notification. Each service owns its own PostgreSQL database. Everything runs with one
 `docker compose up`.
@@ -8,7 +8,7 @@ notification. Each service owns its own PostgreSQL database. Everything runs wit
 ## Architecture
 
 ```
-┌─────────────────────┐         REST call          ┌──────────────────────────┐
+┌─────────────────────┐         REST call            ┌──────────────────────────┐
 │   Appointment API    │ ──────────────────────────▶│    Patient Records API    │
 │   (port 8001)        │   "does patient X exist?"  │    (port 8000)             │
 │                      │◀────────────────────────── │                            │
@@ -37,10 +37,10 @@ notification. Each service owns its own PostgreSQL database. Everything runs wit
 
 - **Two databases, not one shared DB.** Each service owns its schema; neither can break the
   other with a migration. `appointments.patient_id` is intentionally *not* a real foreign
-  key — cross-database FKs aren't a thing in Postgres, and validity is enforced by calling
+  key - cross-database FKs aren't a thing in Postgres, and validity is enforced by calling
   the Patient Records API at booking time instead.
 - **REST for the existence check, Redis for the confirmation.** Booking needs an immediate
-  yes/no answer before it can proceed (sync). Sending a confirmation notification doesn't —
+  yes/no answer before it can proceed (sync). Sending a confirmation notification doesn't -
   the booking endpoint returns as soon as it publishes the event, without waiting for
   anything to consume it (async).
 - **Repository pattern in both services.** Routers call a service, the service calls a
@@ -101,7 +101,7 @@ confirmations, and a **Streamlit UI** on `:8501`.
 ## Streamlit UI
 
 `streamlit_app/` is a single-file Streamlit front-end that sits on top of both
-services over plain REST — no backend code changes required. It covers staff
+services over plain REST - no backend code changes required. It covers staff
 login/registration, a dashboard with KPIs and charts, a searchable patient
 directory with a registration form, an appointment list with cancellation,
 and a booking form that exercises the real Appointment → Patient Records
@@ -135,7 +135,7 @@ it server-side on every request (not just in the UI):
 | Cancel an appointment            |  ❌   |  ✅   |
 
 A staff token calling an admin-only endpoint gets a `403 Forbidden`, not a
-silent no-op — try it directly against `/docs` on either service to see it.
+silent no-op - try it directly against `/docs` on either service to see it.
 
 ## Double-booking protection
 
@@ -145,14 +145,14 @@ Booking an appointment checks, before writing anything:
 - Does this **patient** already have a different appointment at that exact
   time? → `409 Conflict`
 
-Cancelled appointments never block a new booking — cancelling a slot frees
+Cancelled appointments never block a new booking - cancelling a slot frees
 it up immediately. Doctor-name matching is case/whitespace-insensitive
 ("Dr. Smith" and "dr. smith " collide).
 
 This is enforced twice: once proactively in `AppointmentService` for a
 readable error message, and again as a Postgres **partial unique index**
 on `(doctor_name, scheduled_at)` and `(patient_id, scheduled_at)` (excluding
-cancelled rows) as a race-condition-proof backstop — see
+cancelled rows) as a race-condition-proof backstop - see
 `appointment-service/app/models/appointment.py`.
 
 ## Patient IDs
@@ -165,7 +165,7 @@ UUID.
 
 > **Note:** `patient_number`/`patient_code` is a new column. If you have an
 > existing Postgres volume from before this change, `create_all` won't
-> retroactively add it to an existing table — run `docker compose down -v`
+> retroactively add it to an existing table - run `docker compose down -v`
 > once to recreate the database, or add a proper Alembic migration if you
 > need to preserve existing data.
 
@@ -194,25 +194,25 @@ curl -X POST localhost:8001/auth/register \
 APPT_TOKEN=$(curl -s -X POST localhost:8001/auth/token \
   -d "username=scheduler&password=changeme123" | python3 -c "import sys,json; print(json.load(sys.stdin)['access_token'])")
 
-# 4. Book an appointment — this calls the Patient Records API under the hood
+# 4. Book an appointment - this calls the Patient Records API under the hood
 #    to validate PATIENT_ID, then publishes a confirmation event to Redis.
 curl -X POST localhost:8001/appointments \
   -H "Authorization: Bearer $APPT_TOKEN" -H "Content-Type: application/json" \
   -d "{\"patient_id\":\"$PATIENT_ID\",\"doctor_name\":\"Dr. House\",\"scheduled_at\":\"2026-08-01T10:00:00Z\"}"
 
-# Watch the notification-worker container's logs — you'll see:
+# Watch the notification-worker container's logs - you'll see:
 #   Notify patient <PATIENT_ID>: appointment <id> confirmed
 docker compose logs -f notification-worker
 ```
 
-Try booking with a random UUID as `patient_id` — you'll get a `422` ("does not exist").
-Stop the `patient-records-service` container and try again — you'll get a `503`
+Try booking with a random UUID as `patient_id` - you'll get a `422` ("does not exist").
+Stop the `patient-records-service` container and try again - you'll get a `503`
 ("Patient Records Service is unreachable") instead of a silent success.
 
 ## Running tests
 
 Each service has its own isolated test suite that runs against an in-memory SQLite DB
-(via `aiosqlite`) — no Docker or real Postgres required:
+(via `aiosqlite`) - no Docker or real Postgres required:
 
 ```bash
 cd patient-records-service
@@ -225,8 +225,8 @@ pytest -v
 ```
 
 The appointment-service tests fake out the Patient Records REST client and the Redis
-publisher (see `tests/conftest.py`), so they verify booking logic — success, "patient not
-found", and "patient service down → 503" — without needing the other service or Redis
+publisher (see `tests/conftest.py`), so they verify booking logic - success, "patient not
+found", and "patient service down → 503" - without needing the other service or Redis
 running.
 
 ## Database migrations
@@ -241,27 +241,27 @@ alembic upgrade head
 ```
 
 (The apps also call `Base.metadata.create_all()` on startup for convenience in this
-portfolio setup — in a real production service you'd rely on Alembic migrations only and
+portfolio setup - in a real production service you'd rely on Alembic migrations only and
 drop that call.)
 
 ## API endpoints
 
 **Patient Records API** (`localhost:8000`)
 ```
-POST   /auth/register           — create a staff user
-POST   /auth/token              — login, returns JWT
-POST   /patients                — create patient   (auth required)
-GET    /patients/{id}           — get patient       (auth required)
-GET    /patients/{id}/exists    — lightweight existence check (no auth — called by Appointment Service)
-PUT    /patients/{id}           — update patient    (auth required)
-GET    /patients                — list/search patients, paginated (auth required)
+POST   /auth/register           - create a staff user
+POST   /auth/token              - login, returns JWT
+POST   /patients                - create patient   (auth required)
+GET    /patients/{id}           - get patient       (auth required)
+GET    /patients/{id}/exists    - lightweight existence check (no auth - called by Appointment Service)
+PUT    /patients/{id}           - update patient    (auth required)
+GET    /patients                - list/search patients, paginated (auth required)
 ```
 
 **Appointment Service** (`localhost:8001`)
 ```
-POST   /auth/register           — create a staff user
-POST   /auth/token              — login, returns JWT
-POST   /appointments            — book appointment (validates via Patient API, publishes event)
+POST   /auth/register           - create a staff user
+POST   /auth/token              - login, returns JWT
+POST   /appointments            - book appointment (validates via Patient API, publishes event)
 GET    /appointments/{id}
 GET    /appointments?patient_id=...&status=...
 PATCH  /appointments/{id}/cancel
@@ -272,7 +272,7 @@ PATCH  /appointments/{id}/cancel
 | Layer | Choice |
 |---|---|
 | Language / framework | Python 3.11, FastAPI |
-| Databases | PostgreSQL 16 — one instance, two databases (`patients_db`, `appointments_db`) |
+| Databases | PostgreSQL 16 - one instance, two databases (`patients_db`, `appointments_db`) |
 | ORM | SQLAlchemy 2.0 (async) + Alembic |
 | Async messaging | Redis 7 (pub/sub) |
 | Auth | `python-jose` (JWT) + `passlib[bcrypt]` |
